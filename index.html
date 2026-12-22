@@ -1,8 +1,130 @@
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G GARAGE | Car Marketplace</title>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#101010;
+ color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ background:#e63920;
+ padding:25px 15px;
+ text-align:center;
+}
+header h1{
+ margin:0;
+ font-size:34px;
+ font-weight:900;
+}
+header p{margin:7px 0 0}
+main{
+ max-width:850px;
+ margin:auto;
+ padding:20px;
+}
+.card{
+ background:#222;
+ padding:18px;
+ border-radius:12px;
+ margin:18px 0;
+}
+input,textarea{
+ width:100%;
+ padding:13px;
+ margin:8px 0;
+ background:#333;
+ color:white;
+ border:1px solid #555;
+ border-radius:8px;
+ font-size:15px;
+}
+button{
+ background:#e63920;
+ color:white;
+ border:0;
+ padding:14px 20px;
+ border-radius:8px;
+ font-weight:bold;
+ cursor:pointer;
+ width:100%;
+}
+button:disabled{opacity:.5}
+.car{
+ background:#222;
+ padding:17px;
+ border-radius:12px;
+ margin:15px 0;
+ border:1px solid #383838;
+}
+.price{
+ color:#ff6347;
+ font-size:22px;
+ font-weight:bold;
+}
+#status{
+ color:#aaa;
+ font-size:13px;
+ margin-top:12px;
+}
+footer{
+ text-align:center;
+ padding:25px;
+ color:#777;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>G GARAGE</h1>
+<p>BUY • SELL • DISCOVER CARS</p>
+</header>
+
+<main>
+
+<h2>Find Your Next Car</h2>
+
+<input
+ id="search"
+ placeholder="Search car brand or model..."
+ oninput="renderCars()"
+>
+
+<div class="card">
+<h3>SELL YOUR CAR</h3>
+
+<input id="name" placeholder="Car brand and model">
+<input id="year" type="number" placeholder="Year">
+<input id="price" type="number" placeholder="Selling price (₱)">
+<textarea id="details" placeholder="Car details and condition"></textarea>
+
+<button id="postButton" onclick="addCar()">POST CAR</button>
+
+<p id="status">Connecting to G GARAGE...</p>
+</div>
+
+<h2>AVAILABLE CARS</h2>
+
+<div id="cars">Loading cars...</div>
+
+</main>
+
+<footer>
+G GARAGE © 2026
+</footer>
+
 <script>
-const SUPABASE_URL = "https://clusleyakxccwtwbjnka.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://clusleyakxccwtwbjnka.supabase.co";
 const SUPABASE_KEY = "sb_publishable_FauMzghjZpIzuea82p-Ihw_yq6zMdlq";
 
 const db = window.supabase.createClient(
@@ -12,25 +134,53 @@ const db = window.supabase.createClient(
 
 let cars = [];
 
-async function addCar() {
+function escapeHTML(value){
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[c]));
+}
+
+async function addCar(){
+
   const name = document.getElementById("name").value.trim();
-  const year = document.getElementById("year").value;
-  const price = document.getElementById("price").value;
+  const year = Number(document.getElementById("year").value);
+  const price = Number(document.getElementById("price").value);
   const details = document.getElementById("details").value.trim();
 
-  if (!name || !year || !price) {
-    alert("Please complete car information");
+  if(!name || !year || !price){
+    alert("Please complete car information.");
     return;
   }
 
-  const { error } = await db.from("cars").insert([{
-    name,
-    year: Number(year),
-    price: Number(price),
-    details
-  }]);
+  if(year < 1900 || year > 2100 || price <= 0){
+    alert("Please enter a valid year and price.");
+    return;
+  }
 
-  if (error) {
+  const button = document.getElementById("postButton");
+  const status = document.getElementById("status");
+
+  button.disabled = true;
+  button.textContent = "POSTING...";
+
+  const { error } = await db
+    .from("cars")
+    .insert([{
+      name: name,
+      year: year,
+      price: price,
+      details: details
+    }]);
+
+  button.disabled = false;
+  button.textContent = "POST CAR";
+
+  if(error){
+    status.textContent = "Error: " + error.message;
     alert("Posting failed: " + error.message);
     return;
   }
@@ -44,43 +194,51 @@ async function addCar() {
   await renderCars();
 }
 
-async function renderCars() {
+async function renderCars(){
+
+  const container = document.getElementById("cars");
   const q = document.getElementById("search").value.toLowerCase();
+
+  container.textContent = "Loading cars...";
 
   const { data, error } = await db
     .from("cars")
     .select("*")
-    .order("created_at", { ascending: false });
+    .order("created_at", {ascending:false});
 
-  if (error) {
-    document.getElementById("cars").textContent =
-      "Unable to load cars: " + error.message;
+  if(error){
+    container.textContent = "Unable to load cars: " + error.message;
     return;
   }
 
   cars = data || [];
 
   const filtered = cars.filter(c =>
-    c.name.toLowerCase().includes(q)
+    (c.name || "").toLowerCase().includes(q)
   );
 
-  document.getElementById("cars").innerHTML =
-    filtered.map(c => `
-      <div class="car">
-        <h3>${escapeHTML(c.name)}</h3>
-        <p>Year: ${c.year}</p>
-        <p class="price">₱${Number(c.price).toLocaleString()}</p>
-        <p>${escapeHTML(c.details || "")}</p>
-      </div>
-    `).join("") || "No cars posted yet.";
-}
+  if(filtered.length === 0){
+    container.textContent = "No cars posted yet.";
+    return;
+  }
 
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, c => ({
-    "&":"&amp;", "<":"&lt;", ">":"&gt;",
-    '"':"&quot;", "'":"&#39;"
-  }[c]));
+  container.innerHTML = filtered.map(c => `
+    <div class="car">
+      <h3>${escapeHTML(c.name)}</h3>
+      <p>Year: ${escapeHTML(c.year)}</p>
+      <p class="price">
+        ₱${Number(c.price).toLocaleString("en-PH")}
+      </p>
+      <p>${escapeHTML(c.details)}</p>
+    </div>
+  `).join("");
+
+  document.getElementById("status").textContent =
+    "Connected | " + cars.length + " cars listed";
 }
 
 renderCars();
 </script>
+
+</body>
+</html>
