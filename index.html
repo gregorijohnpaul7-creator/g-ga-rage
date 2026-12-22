@@ -1,69 +1,86 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>G GARAGE</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#101010;color:white;font-family:Arial,sans-serif}
-header{background:#e63920;padding:22px;text-align:center}
-header h1{margin:0;font-size:30px}
-header p{margin:6px 0 0}
-main{padding:20px;max-width:700px;margin:auto}
-button{background:#e63920;color:white;border:0;padding:13px;border-radius:8px;font-weight:bold}
-.card{background:#222;padding:16px;border-radius:12px;margin-top:15px}
-input,textarea{width:100%;padding:12px;margin:8px 0;background:#333;color:white;border:1px solid #555;border-radius:7px}
-.car{border-bottom:1px solid #444;padding:15px 0}
-.price{color:#ff6347;font-weight:bold}
-</style>
-</head>
-<body>
-<header>
-<h1>G GARAGE</h1>
-<p>Buy • Sell • Discover Cars</p>
-</header>
-<main>
-<h2>Find Your Next Car</h2>
-<input id="search" placeholder="Search car brand or model..." oninput="renderCars()">
-<div class="card">
-<h3>Sell Your Car</h3>
-<input id="name" placeholder="Car brand and model">
-<input id="year" placeholder="Year">
-<input id="price" type="number" placeholder="Selling price (₱)">
-<textarea id="details" placeholder="Car details"></textarea>
-<button onclick="addCar()">POST CAR</button>
-</div>
-<h2>Available Cars</h2>
-<div id="cars"></div>
-</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-let cars=[];
-function addCar(){
-let name=document.getElementById('name').value;
-let year=document.getElementById('year').value;
-let price=document.getElementById('price').value;
-let details=document.getElementById('details').value;
-if(!name||!year||!price){alert('Please complete car information');return}
-cars.push({name,year,price,details});
-document.getElementById('name').value='';
-document.getElementById('year').value='';
-document.getElementById('price').value='';
-document.getElementById('details').value='';
-renderCars();
+const SUPABASE_URL = "https://clusleyakxccwtwbjnka.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_FauMzghjZpIzuea82p-Ihw_yq6zMdlq";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+let cars = [];
+
+async function addCar() {
+  const name = document.getElementById("name").value.trim();
+  const year = document.getElementById("year").value;
+  const price = document.getElementById("price").value;
+  const details = document.getElementById("details").value.trim();
+
+  if (!name || !year || !price) {
+    alert("Please complete car information");
+    return;
+  }
+
+  const { error } = await db.from("cars").insert([{
+    name,
+    year: Number(year),
+    price: Number(price),
+    details
+  }]);
+
+  if (error) {
+    alert("Posting failed: " + error.message);
+    return;
+  }
+
+  alert("Car successfully posted!");
+
+  ["name","year","price","details"].forEach(id => {
+    document.getElementById(id).value = "";
+  });
+
+  await renderCars();
 }
-function renderCars(){
-let q=document.getElementById('search').value.toLowerCase();
-document.getElementById('cars').innerHTML=cars.filter(c=>c.name.toLowerCase().includes(q)).map(c=>`
-<div class="car">
-<h3>${c.name}</h3>
-<p>Year: ${c.year}</p>
-<p class="price">₱${Number(c.price).toLocaleString()}</p>
-<p>${c.details}</p>
-</div>`).join('')||'No cars posted yet.';
+
+async function renderCars() {
+  const q = document.getElementById("search").value.toLowerCase();
+
+  const { data, error } = await db
+    .from("cars")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    document.getElementById("cars").textContent =
+      "Unable to load cars: " + error.message;
+    return;
+  }
+
+  cars = data || [];
+
+  const filtered = cars.filter(c =>
+    c.name.toLowerCase().includes(q)
+  );
+
+  document.getElementById("cars").innerHTML =
+    filtered.map(c => `
+      <div class="car">
+        <h3>${escapeHTML(c.name)}</h3>
+        <p>Year: ${c.year}</p>
+        <p class="price">₱${Number(c.price).toLocaleString()}</p>
+        <p>${escapeHTML(c.details || "")}</p>
+      </div>
+    `).join("") || "No cars posted yet.";
 }
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;",
+    '"':"&quot;", "'":"&#39;"
+  }[c]));
+}
+
 renderCars();
 </script>
-</body>
-</html>
